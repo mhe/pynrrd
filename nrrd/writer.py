@@ -88,7 +88,8 @@ def _format_field_value(value: Any, field_type: NRRDFieldType) -> str:
     elif field_type == 'string list':
         return ' '.join(value)
     elif field_type == 'quoted string list':
-        return ' '.join(f'"{x}"' for x in value)
+        # Double quotes inside an item are escaped as \" (the only escape supported by the NRRD format for these fields)
+        return ' '.join('"' + x.replace('"', '\\"') + '"' for x in value)
     elif field_type == 'int vector':
         return format_vector(value)
     elif field_type == 'double vector':
