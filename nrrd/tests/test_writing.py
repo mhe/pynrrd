@@ -359,6 +359,24 @@ class Abstract:
                 self.assertTrue('space units: "mm" "cm" "in"' in lines)
                 self.assertTrue('labels: "X" "Y" "f(log(X, 10), Y)"' in lines)
 
+        def test_quoted_string_list_header_with_quotes(self):
+            output_filename = os.path.join(self.temp_write_dir, 'testfile_quoted_string_list_quotes.nrrd')
+
+            labels = ['say "hi"', '"', 'f(x)']
+            units = ['inch (")', 'mm', 'cm']
+            nrrd.write(output_filename, np.zeros((2, 2, 2)), {'encoding': 'ascii', 'labels': labels, 'units': units},
+                       index_order=self.index_order)
+
+            with open(output_filename) as fh:
+                lines = [line.rstrip() for line in fh.readlines()]
+                self.assertTrue('labels: "say \\"hi\\"" "\\"" "f(x)"' in lines)
+                self.assertTrue('units: "inch (\\")" "mm" "cm"' in lines)
+
+            # Read back the same file
+            _, header = nrrd.read(output_filename, index_order=self.index_order)
+            self.assertEqual(header['labels'], labels)
+            self.assertEqual(header['units'], units)
+
         def test_write_detached_datafile_check(self):
             output_filename = os.path.join(self.temp_write_dir, 'testfile_detached.nhdr')
 
