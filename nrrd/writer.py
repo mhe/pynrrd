@@ -357,9 +357,10 @@ def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] 
                 raise NRRDError(f'Invalid encoding specification while writing NRRD file: {header["encoding"]}')
 
         # Update the data file field in the header with the path of the detached data
-        # TODO This will cause problems when the user specifies a relative data path and gives a custom path OUTSIDE
-        #  of the current directory.
-        header['data file'] = os.path.basename(data_filename) if relative_data_path else os.path.abspath(data_filename)
+        if relative_data_path:
+            header['data file'] = os.path.relpath(data_filename, os.path.dirname(os.path.abspath(file)))
+        else:
+            header['data file'] = os.path.abspath(data_filename)
         detached_header = True
     elif file.endswith('.nrrd') and detached_header:
         data_filename = file

@@ -411,6 +411,18 @@ class Abstract:
             data, header = nrrd.read(output_filename, index_order=self.index_order)
             self.assertEqual(header['data file'], 'testfile_detachedDifferent.gz')
 
+        def test_write_detached_data_in_subdirectory(self):
+            header_path = os.path.join(self.temp_write_dir, 'scan.nhdr')
+            os.mkdir(os.path.join(self.temp_write_dir, 'volumes'))
+            relative_path = os.path.join('volumes', 'scan.raw.gz')
+            data_path = os.path.join(self.temp_write_dir, relative_path)
+
+            nrrd.write(header_path, self.data_input, detached_header=data_path, index_order=self.index_order)
+
+            data, header = nrrd.read(header_path, index_order=self.index_order)
+            self.assertEqual(header['data file'], relative_path)
+            np.testing.assert_array_equal(data, self.data_input)
+
         def test_write_check_remove_datafile(self):
             output_filename = os.path.join(self.temp_write_dir, 'testfile.nrrd')
 
