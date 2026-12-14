@@ -377,6 +377,30 @@ class Abstract:
             self.assertEqual(header['labels'], labels)
             self.assertEqual(header['units'], units)
 
+        def test_header_separators(self):
+            output_filename = os.path.join(self.temp_write_dir, 'testfile_header_separators.nrrd')
+
+            # Values may contain ": " and ":=", custom keys may contain ":"
+            header = {'encoding': 'ascii', 'content': 'a: b:=c', 'labels': ['x: y', 'z:=w'], 'units': [':', ': '],
+                      'a:b': 'x', 'a::': 'x', 'key': 'a:=b', 'other': 'c: d', 'empty': ''}
+            nrrd.write(output_filename, np.zeros((2, 2)), header, index_order=self.index_order)
+
+            with open(output_filename, 'rb') as fh:
+                lines = fh.read().split(b'\n')
+                for line in [b'content: a: b:=c', b'labels: "x: y" "z:=w"', b'units: ":" ": "', b'a:b:=x', b'a:::=x',
+                             b'key:=a:=b', b'other:=c: d', b'empty:=']:
+                    self.assertIn(line, lines)
+
+        def test_empty_content(self):
+            output_filename = os.path.join(self.temp_write_dir, 'testfile_empty_content.nrrd')
+
+            nrrd.write(output_filename, np.zeros((2, 2)), {'encoding': 'ascii', 'content': ''},
+                       index_order=self.index_order)
+
+            # The field keeps its ": " separator even though the value is empty
+            with open(output_filename, 'rb') as fh:
+                self.assertIn(b'content: ', fh.read().split(b'\n'))
+
         def test_write_detached_datafile_check(self):
             output_filename = os.path.join(self.temp_write_dir, 'testfile_detached.nhdr')
 

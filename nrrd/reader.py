@@ -268,18 +268,18 @@ def read_header(file: Union[str, Iterable[AnyStr]], custom_field_map: Optional[N
         if need_decode:
             line = line.decode('ascii', 'ignore')
 
-        # Trailing whitespace ignored per the NRRD spec
-        line = line.rstrip()
-
         # Skip comments starting with # (no leading whitespace is allowed)
         # Or, stop reading the header once a blank line is encountered. This separates header from data.
         if line.startswith('#'):
             continue
-        elif line == '':
+        elif not line.strip():
             break
 
-        # Read the field and value from the line, split using regex to search for := or : delimiter
-        field, value = re.split(r':=?', line, maxsplit=1)
+        # Split at the first ": " (field) or ":=" (key/value) per the NRRD spec
+        parts = re.split(r': |:=', line, maxsplit=1)
+        if len(parts) != 2:
+            raise NRRDError(f'Invalid header line, expected ": " or ":=": {line.strip()}')
+        field, value = parts
 
         # Remove whitespace before and after the field and value
         field, value = field.strip(), value.strip()
