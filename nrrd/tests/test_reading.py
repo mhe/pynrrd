@@ -612,6 +612,189 @@ class TestCompressedDataIntegrity(unittest.TestCase):
                 np.testing.assert_array_equal(nrrd.read_data(header, stream), expected)
 
 
+class TestHeaderSeparators(unittest.TestCase):
+    """Fields are split at the first ": " and key/value pairs at the first ":=" per the NRRD spec"""
+
+    @staticmethod
+    def read(*lines, **kwargs):
+        return nrrd.read_header(('NRRD0005',) + lines, **kwargs)
+
+    def test_field(self):
+        self.assertEqual(self.read('type: float', 'dimension: 3'), {'type': 'float', 'dimension': 3})
+
+    def test_field_extra_whitespace(self):
+        for line in ['type:  float', 'type: float  ', 'type: float\t', 'type: \t float \t ']:
+            with self.subTest(line=line):
+                self.assertEqual(self.read(line), {'type': 'float'})
+
+    def test_field_value_containing_separators(self):
+        cases = [
+            ('content: a:b', 'a:b'),
+            ('content: a: b', 'a: b'),
+            ('content: a:=b', 'a:=b'),
+            ('content: a := b', 'a := b'),
+            ('content: a: b:=c', 'a: b:=c'),
+            ('content: :', ':'),
+            ('content: :=', ':='),
+            ('content: : ', ':'),
+            ('content: : x', ': x'),
+            ('content:  := x', ':= x'),
+        ]
+        for line, expected in cases:
+            with self.subTest(line=line):
+                self.assertEqual(self.read(line), {'content': expected})
+
+    def test_quoted_string_list_containing_separators(self):
+        header = self.read('space units: "mm:s" "a: b" "c:=d"', 'labels: ": " ":="')
+        self.assertEqual(header, {'space units': ['mm:s', 'a: b', 'c:=d'], 'labels': [': ', ':=']})
+
+    def test_field_empty_value(self):
+        for line in ['content: ', 'content:   ', 'content: \t']:
+            with self.subTest(line=line):
+                self.assertEqual(self.read(line), {'content': ''})
+
+    def test_key_value(self):
+        self.assertEqual(self.read('key:=value', 'my key:=my value'), {'key': 'value', 'my key': 'my value'})
+
+    def test_key_containing_colon(self):
+        cases = [
+            ('a:b:=x', 'a:b'),
+            ('a:b:c:=x', 'a:b:c'),
+            ('a::=x', 'a:'),
+            (':a:=x', ':a'),
+            ('a:b c:=x', 'a:b c'),
+            ('C:temp:=x', 'C:temp'),
+        ]
+        for line, key in cases:
+            with self.subTest(line=line):
+                self.assertEqual(self.read(line), {key: 'x'})
+
+    def test_key_value_value_containing_separators(self):
+        cases = [
+            ('key:=a:b', 'a:b'),
+            ('key:=a: b', 'a: b'),
+            ('key:=a:=b', 'a:=b'),
+            ('key:=a := b', 'a := b'),
+            ('key:=:=', ':='),
+            ('key:=:', ':'),
+            ('key:=: x', ': x'),
+            ('my extra info:=my : colon-separated : values', 'my : colon-separated : values'),
+        ]
+        for line, expected in cases:
+            with self.subTest(line=line):
+                self.assertEqual(self.read(line), {line.split(':=', 1)[0]: expected})
+
+    def test_key_value_empty_value(self):
+        for line in ['key:=', 'key:=   ', 'key:=\t']:
+            with self.subTest(line=line):
+                self.assertEqual(self.read(line), {'key': ''})
+
+    def test_key_value_whitespace_around_separator_stripped(self):
+        # The NRRD spec keeps whitespace around := as part of the key and value but pynrrd strips it
+        for line in ['key :=value', 'key:= value', 'key := value', '  key  :=  value  ']:
+            with self.subTest(line=line):
+                self.assertEqual(self.read(line), {'key': 'value'})
+
+    def test_first_separator_wins(self):
+        # ": " before ":=" makes a field, ":=" before ": " makes a key/value pair
+        self.assertEqual(self.read('content: a:=b'), {'content': 'a:=b'})
+        self.assertEqual(self.read('content:=a: b'), {'content': 'a: b'})
+        self.assertEqual(self.read('a:b:=c: d'), {'a:b': 'c: d'})
+
+    def test_custom_field_map_key_containing_colon(self):
+        header = self.read('a:b:=5', 'c:d:=1 2 3', custom_field_map={'a:b': 'int', 'c:d': 'int list'})
+        self.assertEqual(header['a:b'], 5)
+        np.testing.assert_equal(header['c:d'], [1, 2, 3])
+
+    def test_duplicate_key_containing_colon(self):
+        with self.assertRaisesRegex(nrrd.NRRDError, 'Duplicate header field: a:b'):
+            self.read('a:b:=1', 'a:b:=2')
+
+    def test_invalid_line(self):
+        lines = [
+            'type:float',
+            'content:',
+            'type :float',
+            'type:\tfloat',
+            'type\t:float',
+            'type float',
+            'type',
+            'key=value',
+            'key=:value',
+            'key:\t=value',
+            'key=value:',
+            ':',
+        ]
+        for line in lines:
+            with self.subTest(line=line):
+                with self.assertRaisesRegex(nrrd.NRRDError, 'Invalid header line'):
+                    self.read(line)
+
+    def test_invalid_line_message(self):
+        with self.assertRaisesRegex(nrrd.NRRDError, 'expected ": " or ":=": type:float$'):
+            self.read('type: float', 'type:float')
+
+    def test_line_endings(self):
+        for ending in ['\n', '\r\n']:
+            with self.subTest(ending=repr(ending)):
+                lines = ['NRRD0005', 'type: float', 'content: ', 'a:b:=c', 'key:=']
+                expected = {'type': 'float', 'content': '', 'a:b': 'c', 'key': ''}
+                self.assertEqual(nrrd.read_header([x + ending for x in lines]), expected)
+                self.assertEqual(nrrd.read_header([(x + ending).encode() for x in lines]), expected)
+
+    def test_comments_containing_separators_skipped(self):
+        header = self.read('# comment: with := separators', '#a:=b', '#type: float', '#', 'type: double')
+        self.assertEqual(header, {'type': 'double'})
+
+    def test_blank_line_ends_header(self):
+        for blank in ['', ' ', '\t', '  \t  ']:
+            with self.subTest(blank=repr(blank)):
+                self.assertEqual(self.read('type: float', blank, 'not a header line'), {'type': 'float'})
+
+    def test_blank_line_ends_header_file_position(self):
+        for blank in [b'\n', b'\r\n', b'  \n', b' \t \r\n']:
+            for ending in [b'\n', b'\r\n']:
+                with self.subTest(blank=blank, ending=ending):
+                    lines = [b'NRRD0005', b'type: float', b'a:b:=c']
+                    fh = io.BytesIO(b''.join(x + ending for x in lines) + blank + b'DATA')
+                    self.assertEqual(nrrd.read_header(fh), {'type': 'float', 'a:b': 'c'})
+                    self.assertEqual(fh.read(), b'DATA')
+
+    def test_mixed_header(self):
+        header = self.read(
+            '# Complete NRRD file format specification at:',
+            'type: uint8',
+            'dimension: 1',
+            'content: a: b:=c',
+            'a:b:=x',
+            'key:=a:=b',
+            '# comment: := ',
+            'sizes: 4',
+            'labels: "x: y"',
+            'empty:=',
+            'encoding: raw',
+        )
+        self.assertEqual(list(header.keys()),
+                         ['type', 'dimension', 'content', 'a:b', 'key', 'sizes', 'labels', 'empty', 'encoding'])
+        np.testing.assert_equal(header, {'type': 'uint8', 'dimension': 1, 'content': 'a: b:=c', 'a:b': 'x',
+                                         'key': 'a:=b', 'sizes': np.array([4]), 'labels': ['x: y'], 'empty': '',
+                                         'encoding': 'raw'})
+
+    def test_read_file(self):
+        for ending in [b'\n', b'\r\n']:
+            with self.subTest(ending=ending), TemporaryDirectory() as tmpdir:
+                filename = os.path.join(tmpdir, 'separators.nrrd')
+                lines = [b'NRRD0005', b'type: uint8', b'dimension: 1', b'sizes: 4', b'encoding: raw',
+                         b'content: ', b'a:b:=c: d', b'']
+                with open(filename, 'wb') as fh:
+                    fh.write(ending.join(lines) + ending + bytes([0, 1, 2, 3]))
+
+                data, header = nrrd.read(filename)
+                np.testing.assert_equal(data, [0, 1, 2, 3])
+                self.assertEqual(header['content'], '')
+                self.assertEqual(header['a:b'], 'c: d')
+
+
 class TestReadingFunctionsFortran(Abstract.TestReadingFunctions):
     index_order = 'F'
 
