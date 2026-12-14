@@ -657,6 +657,7 @@ class TestHeaderSeparators(unittest.TestCase):
             ('a:b:=x', 'a:b'),
             ('a:b:c:=x', 'a:b:c'),
             ('a::=x', 'a:'),
+            ('a:::=x', 'a::'),
             (':a:=x', ':a'),
             ('a:b c:=x', 'a:b c'),
             ('C:temp:=x', 'C:temp'),
