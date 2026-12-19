@@ -1,6 +1,7 @@
 import io
 import tempfile
 import unittest
+from pathlib import Path
 from typing import ClassVar
 
 import numpy as np
@@ -29,6 +30,17 @@ class Abstract:
             data, header = nrrd.read(output_filename, index_order=self.index_order)
             self.assertEqual(self.expected_data, data.tobytes(order=self.index_order))
             self.assertEqual(header.get('encoding'), 'gzip')  # default is gzip if not specified
+
+        def test_write_path(self):
+            for name, detached in [('single.nrrd', False), ('header.nhdr', False), ('split.nrrd', True)]:
+                with self.subTest(name=name):
+                    path = Path(self.temp_write_dir) / name
+                    nrrd.write(path, self.data_input, {'encoding': 'raw'}, detached_header=detached,
+                               index_order=self.index_order)
+                    filename = path.with_suffix('.nhdr') if detached else path
+                    data, header = nrrd.read(str(filename), index_order=self.index_order)
+                    np.testing.assert_array_equal(data, self.data_input)
+                    self.assertEqual('data file' in header, filename.suffix == '.nhdr')
 
         def test_write_raw(self):
             output_filename = os.path.join(self.temp_write_dir, 'testfile_raw.nrrd')
