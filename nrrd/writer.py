@@ -255,7 +255,7 @@ def _write_data(data: npt.NDArray, fh: IO, header: NRRDHeader, compression_level
         fh.flush()
 
 
-def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] = None,
+def write(file: Union[str, 'os.PathLike[str]', IO], data: npt.NDArray, header: Optional[NRRDHeader] = None,
           detached_header: bool = False, relative_data_path: bool = True,
           custom_field_map: Optional[NRRDFieldMap] = None, compression_level: int = 9, index_order: IndexOrder = 'F'):
     """Write :class:`numpy.ndarray` to NRRD file
@@ -291,7 +291,7 @@ def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] 
 
     Parameters
     ----------
-    file : :class:`str` or :class:`io.IOBase`
+    file : :class:`str`, :class:`os.PathLike` or :class:`io.IOBase`
         Filename or file object of the NRRD file
     data : :class:`numpy.ndarray`
         Data to save to the NRRD file
@@ -328,6 +328,8 @@ def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] 
         _write_header(file, header, custom_field_map)
         _write_data(data, file, header, compression_level=compression_level, index_order=index_order)
         return
+
+    file = os.fspath(file)
 
     # A bit of magic in handling options here.
     # If *.nhdr filename provided, this overrides `detached_header=False`
