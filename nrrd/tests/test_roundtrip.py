@@ -7,6 +7,18 @@ import nrrd
 
 
 class TestRoundtrip(unittest.TestCase):
+    def test_write_removes_data_skips(self):
+        data = np.arange(24, dtype=np.int16).reshape((2, 3, 4))
+        for field in ['line skip', 'lineskip', 'byte skip', 'byteskip']:
+            with self.subTest(field=field):
+                fh = io.BytesIO()
+                nrrd.write(fh, data, {field: 2})
+                fh.seek(0)
+
+                header = nrrd.read_header(fh)
+                self.assertNotIn(field, header)
+                np.testing.assert_equal(nrrd.read_data(header, fh), data)
+
     def test_header_separators(self):
         # Values may contain ": " and ":=", custom keys may contain ":"
         headers = [

@@ -140,6 +140,10 @@ def _handle_header(data: npt.NDArray, header: Optional[NRRDHeader] = None, index
     header.pop('datafile', None)
     header.pop('data file', None)
 
+    # The writer does not copy the prefix before the source data.
+    for field in ['line skip', 'lineskip', 'byte skip', 'byteskip']:
+        header.pop(field, None)
+
     return header
 
 
@@ -277,7 +281,7 @@ def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] 
             The following fields are automatically generated based on the :obj:`data` parameter ignoring these values
             in the :obj:`header`: 'type', 'endian', 'dimension', 'sizes', and 'data file'. In addition, the generated
             fields will be added to the given :obj:`header`. Thus, one can check the generated fields by viewing the
-            passed :obj:`header`.
+            passed :obj:`header`. Line and byte skips are removed because the data is written without a prefix.
 
     .. note::
             The default encoding field used if not specified in :obj:`header` is 'gzip'.
