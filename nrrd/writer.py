@@ -178,10 +178,14 @@ def _write_header(file: IO, header: Dict[str, Any], custom_field_map: Optional[N
         value_str = _format_field_value(value, field_type)
 
         # Custom fields are written as key/value pairs with a := instead of : delimiter
+        # Backslashes and newlines are escaped as \\ and \n in key/value pairs. Fields have no such escape, so newlines
+        # become spaces. A raw newline would end the line, and a blank line would end the header.
         if x >= custom_field_start_index:
-            file.write((f'{field}:={value_str}\n').encode('ascii'))
+            line = f'{field}:={value_str}'.replace('\\', '\\\\').replace('\n', '\\n')
         else:
-            file.write((f'{field}: {value_str}\n').encode('ascii'))
+            line = f'{field}: {value_str}'.replace('\n', ' ')
+
+        file.write(f'{line}\n'.encode('ascii'))
 
     # Write the closing extra newline
     file.write(b'\n')
