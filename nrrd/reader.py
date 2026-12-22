@@ -204,6 +204,11 @@ def _validate_magic_line(line: str) -> int:
     return len(line)
 
 
+def _unescape(x: str) -> str:
+    """Convert the escape sequences of a key/value pair, leaving any other backslash as it is"""
+    return re.sub(r'\\([\\n])', lambda match: '\n' if match[1] == 'n' else '\\', x)
+
+
 def read_header(file: Union[str, Iterable[AnyStr]], custom_field_map: Optional[NRRDFieldMap] = None) -> NRRDHeader:
     """Read contents of header and parse values from :obj:`file`
 
@@ -276,13 +281,17 @@ def read_header(file: Union[str, Iterable[AnyStr]], custom_field_map: Optional[N
             break
 
         # Split at the first ": " (field) or ":=" (key/value) per the NRRD spec
-        parts = re.split(r': |:=', line, maxsplit=1)
-        if len(parts) != 2:
+        parts = re.split(r'(: |:=)', line, maxsplit=1)
+        if len(parts) != 3:
             raise NRRDError(f'Invalid header line, expected ": " or ":=": {line.strip()}')
-        field, value = parts
+        field, separator, value = parts
 
         # Remove whitespace before and after the field and value
         field, value = field.strip(), value.strip()
+
+        # Backslashes and newlines are escaped as \\ and \n in key/value pairs
+        if separator == ':=':
+            field, value = _unescape(field), _unescape(value)
 
         # Check if the field has been added already
         if field in header.keys():
