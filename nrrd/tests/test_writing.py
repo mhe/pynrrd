@@ -589,6 +589,30 @@ class Abstract:
                 _, header = nrrd.read(test_output_filename, index_order=self.index_order)
                 np.testing.assert_equal(header['space directions'], space_directions_matrix)
 
+        def test_write_standard_field_names(self):
+            output_filename = os.path.join(self.temp_write_dir, 'testfile_standard_fields.nrrd')
+            fields = {'sampleunits': 'mm', 'centers': 'cell cell'}
+
+            nrrd.write(output_filename, np.zeros((2, 2)), {'encoding': 'raw', **fields, 'mykey': 'value'},
+                       index_order=self.index_order)
+
+            with open(output_filename, 'rb') as fh:
+                lines = fh.read().split(b'\n\n')[0].decode('ascii').split('\n')
+
+            for field, value in fields.items():
+                self.assertIn(f'{field}: {value}', lines)
+            self.assertIn('mykey:=value', lines)
+
+        def test_write_centers_list(self):
+            output_filename = os.path.join(self.temp_write_dir, 'testfile_centers_list.nrrd')
+
+            nrrd.write(output_filename, np.zeros((2, 2)), {'encoding': 'raw', 'centers': ['cell', None]},
+                       index_order=self.index_order)
+
+            self.assertEqual(nrrd.read_header(output_filename)['centers'], 'cell ???')
+            with open(output_filename, 'rb') as fh:
+                self.assertIn(b'\ncenters: cell ???\n', fh.read())
+
 
 class TestWritingFunctionsFortran(Abstract.TestWritingFunctions):
     index_order = 'F'

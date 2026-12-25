@@ -37,12 +37,14 @@ _NRRD_FIELD_ORDER = [
     'old max',
     'content',
     'sample units',
+    'sampleunits',
     'spacings',
     'thicknesses',
     'axis mins',
     'axismins',
     'axis maxs',
     'axismaxs',
+    'centers',
     'centerings',
     'labels',
     'units',
@@ -175,7 +177,11 @@ def _write_header(file: IO, header: Dict[str, Any], custom_field_map: Optional[N
         # Get the field_type based on field and then get corresponding
         # value as a str using _format_field_value
         field_type = _get_field_type(field, custom_field_map)
-        value_str = _format_field_value(value, field_type)
+        # centers is read as a plain string, so join a list here rather than writing its Python representation
+        if field == 'centers' and isinstance(value, (list, tuple)):
+            value_str = ' '.join('???' if item is None else str(item) for item in value)
+        else:
+            value_str = _format_field_value(value, field_type)
 
         # Custom fields are written as key/value pairs with a := instead of : delimiter
         if x >= custom_field_start_index:
