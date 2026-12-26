@@ -21,6 +21,7 @@ _WRITE_CHUNKSIZE: int = 2 ** 20
 
 _NRRD_FIELD_ORDER = [
     'type',
+    'block size',
     'dimension',
     'space dimension',
     'space',
@@ -62,8 +63,7 @@ _TYPEMAP_NUMPY2NRRD = {
     'i8': 'int64',
     'u8': 'uint64',
     'f4': 'float',
-    'f8': 'double',
-    'V': 'block'
+    'f8': 'double'
 }
 
 _NUMPY2NRRD_ENDIAN_MAP = {
@@ -112,11 +112,22 @@ def _handle_header(data: npt.NDArray, header: Optional[NRRDHeader] = None, index
 
     # Infer a number of fields from the NumPy array and overwrite values in the header dictionary.
     # Get type string identifier from the NumPy datatype
-    header['type'] = _TYPEMAP_NUMPY2NRRD[data.dtype.str[1:]]
+    is_block = data.dtype.kind == 'V' and data.dtype.fields is None
+    is_ascii = header.get('encoding', '').lower() in ['ascii', 'text', 'txt']
+    header.pop('blocksize', None)
+    if is_block:
+        if is_ascii:
+            raise NRRDError('Block data cannot use ASCII encoding')
+        if data.dtype.itemsize == 0:
+            raise NRRDError('Block size must be positive')
+        header['type'] = 'block'
+        header['block size'] = data.dtype.itemsize
+    else:
+        header['type'] = _TYPEMAP_NUMPY2NRRD[data.dtype.str[1:]]
+        header.pop('block size', None)
 
-    # If the datatype contains more than one byte and the encoding is not ASCII, then set the endian header value
-    # based on the datatype's endianness. Otherwise, delete the endian field from the header if present
-    if data.dtype.itemsize > 1 and header.get('encoding', '').lower() not in ['ascii', 'text', 'txt']:
+    # Endian applies only to non-block multibyte data stored in a binary encoding.
+    if not is_block and data.dtype.itemsize > 1 and not is_ascii:
         header['endian'] = _NUMPY2NRRD_ENDIAN_MAP[data.dtype.str[:1]]
     elif 'endian' in header:
         del header['endian']
@@ -275,9 +286,9 @@ def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] 
 
     .. note::
             The following fields are automatically generated based on the :obj:`data` parameter ignoring these values
-            in the :obj:`header`: 'type', 'endian', 'dimension', 'sizes', and 'data file'. In addition, the generated
-            fields will be added to the given :obj:`header`. Thus, one can check the generated fields by viewing the
-            passed :obj:`header`.
+            in the :obj:`header`: 'type', 'block size', 'endian', 'dimension', 'sizes', and 'data file'.
+            In addition, the generated fields will be added to the given :obj:`header`. Thus, one can check the
+            generated fields by viewing the passed :obj:`header`.
 
     .. note::
             The default encoding field used if not specified in :obj:`header` is 'gzip'.
