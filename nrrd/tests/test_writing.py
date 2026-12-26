@@ -131,6 +131,17 @@ class Abstract:
                         self.assertEqual(data.dtype, expected.dtype)
                         np.testing.assert_array_equal(data, expected)
 
+        def test_write_integer_header_list_precision(self):
+            values = np.array([2 ** 53 + 1, 2 ** 53 + 3, -(2 ** 53 + 1)], dtype=np.int64)
+            field_map = {'sample ids': 'int list'}
+            output = io.BytesIO()
+            nrrd.write(output, self.data_input, {'sample ids': values},
+                       custom_field_map=field_map, index_order=self.index_order)
+            output.seek(0)
+
+            header = nrrd.read_header(output, custom_field_map=field_map)
+            np.testing.assert_array_equal(header['sample ids'], values)
+
         def test_write_ascii_float_precision(self):
             output_filename = os.path.join(self.temp_write_dir, 'testfile_ascii_float.nrrd')
             expected = np.array([[0.1, 1.0 / 3.0], [1e-100, 1e100]], dtype=np.float64)

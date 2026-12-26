@@ -194,8 +194,16 @@ def parse_number_list(x: str, dtype: Optional[Type[Union[int, float]]] = None) -
         Vector that is parsed from the :obj:`x` string
     """
 
-    # Always convert to float and then perform truncation to integer if necessary
-    number_list = np.array([float(x) for x in x.split()])
+    tokens = x.split()
+    if dtype == int and tokens:
+        try:
+            # Parse integral tokens directly to preserve values beyond float64 precision.
+            return np.array([int(token) for token in tokens])
+        except ValueError:
+            # Retain truncation for lists supplied using floating-point syntax.
+            pass
+
+    number_list = np.array([float(token) for token in tokens])
 
     if dtype is None:
         number_list_trunc = number_list.astype(int)
