@@ -88,7 +88,8 @@ _TYPEMAP_NRRD2NUMPY = {
 
 
 def _get_field_type(field: str, custom_field_map: Optional[NRRDFieldMap]) -> NRRDFieldType:
-    if field in ['dimension', 'lineskip', 'line skip', 'byteskip', 'byte skip', 'space dimension']:
+    if field in ['dimension', 'lineskip', 'line skip', 'byteskip', 'byte skip', 'space dimension', 'block size',
+                 'blocksize']:
         return 'int'
     elif field in ['min', 'max', 'oldmin', 'old min', 'oldmax', 'old max']:
         return 'double'
@@ -158,6 +159,19 @@ def _determine_datatype(header: NRRDHeader) -> np.dtype:
 
     # Convert the NRRD type string identifier into a NumPy string identifier using a map
     np_typestring = _TYPEMAP_NRRD2NUMPY[header['type']]
+
+    if np_typestring == 'V':
+        if header['encoding'].lower() in ['ascii', 'text', 'txt']:
+            raise NRRDError('Block data cannot use ASCII encoding')
+
+        block_size = header.get('block size', header.get('blocksize'))
+        if block_size is None:
+            raise NRRDError('Header is missing required field: block size')
+        if block_size <= 0:
+            raise NRRDError('Block size must be positive')
+
+        # Opaque blocks have no byte order.
+        return np.dtype(f'V{block_size}')
 
     # This is only added if the datatype has more than one byte and is not using ASCII encoding
     # Note: Endian is not required for ASCII encoding
