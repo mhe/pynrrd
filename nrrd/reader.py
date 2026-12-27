@@ -161,7 +161,7 @@ def _determine_datatype(header: NRRDHeader) -> np.dtype:
 
     # This is only added if the datatype has more than one byte and is not using ASCII encoding
     # Note: Endian is not required for ASCII encoding
-    if np.dtype(np_typestring).itemsize > 1 and header['encoding'] not in ['ASCII', 'ascii', 'text', 'txt']:
+    if np.dtype(np_typestring).itemsize > 1 and header['encoding'].lower() not in ['ascii', 'text', 'txt']:
         if 'endian' not in header:
             raise NRRDError('Header is missing required field: endian')
         elif header['endian'] == 'big':
@@ -359,6 +359,9 @@ def read_data(header: NRRDHeader, fh: Optional[IO] = None, filename: Optional[st
     # Determine the data type from the header
     dtype = _determine_datatype(header)
 
+    # NRRD encoding descriptors are case insensitive. Preserve the original header value.
+    encoding = header['encoding'].lower()
+
     # Determine the byte skip, line skip and the data file
     # These all can be written with or without the space according to the NRRD spec, so we check them both
     line_skip = header.get('lineskip', header.get('line skip', 0))
@@ -409,16 +412,16 @@ def read_data(header: NRRDHeader, fh: Optional[IO] = None, filename: Optional[st
 
     # For uncompressed encodings, skip bytes in the file (backwards from the end if negative)
     # For compressed encodings, bytes are skipped AFTER decompression (see below)
-    if header['encoding'] not in ['gzip', 'gz', 'bzip2', 'bz2']:
+    if encoding not in ['gzip', 'gz', 'bzip2', 'bz2']:
         fh.seek(byte_skip, os.SEEK_END if byte_skip < 0 else os.SEEK_CUR)
 
-    if header['encoding'] == 'raw':
+    if encoding == 'raw':
         if isinstance(fh, io.BytesIO):
             raw_data = bytearray(fh.read(total_data_points * dtype.itemsize))
             data = np.frombuffer(raw_data, dtype)
         else:
             data = np.fromfile(fh, dtype)
-    elif header['encoding'] in ['ASCII', 'ascii', 'text', 'txt']:
+    elif encoding in ['ascii', 'text', 'txt']:
         if isinstance(fh, io.BytesIO):
             data = np.fromstring(fh.read(), dtype, sep=' ')
         else:
@@ -426,9 +429,9 @@ def read_data(header: NRRDHeader, fh: Optional[IO] = None, filename: Optional[st
     else:
         # Handle compressed data now
         # Construct the decompression object based on encoding
-        if header['encoding'] in ['gzip', 'gz']:
+        if encoding in ['gzip', 'gz']:
             decompobj = zlib.decompressobj(zlib.MAX_WBITS | 16)
-        elif header['encoding'] in ['bzip2', 'bz2']:
+        elif encoding in ['bzip2', 'bz2']:
             decompobj = bz2.BZ2Decompressor()
         else:
             # Must close the file because if the file was opened above from detached filename, there is no "with" block

@@ -192,7 +192,8 @@ def _write_data(data: npt.NDArray, fh: IO, header: NRRDHeader, compression_level
     if index_order not in ['F', 'C']:
         raise NRRDError('Invalid index order')
 
-    if header['encoding'] == 'raw':
+    encoding = header['encoding'].lower()
+    if encoding == 'raw':
         # Convert the data into a string
         raw_data = data.tobytes(order=index_order)
 
@@ -214,7 +215,7 @@ def _write_data(data: npt.NDArray, fh: IO, header: NRRDHeader, compression_level
         # Finish writing the data
         fh.flush()
 
-    elif header['encoding'].lower() in ['ascii', 'text', 'txt']:
+    elif encoding in ['ascii', 'text', 'txt']:
         fmt = '%d' if data.dtype.kind in 'iu' else '%.17g'
         # savetxt only works for 1D and 2D arrays, so reshape any > 2 dim arrays into one long 1D array
         if data.ndim > 2:
@@ -227,9 +228,9 @@ def _write_data(data: npt.NDArray, fh: IO, header: NRRDHeader, compression_level
         raw_data = data.tobytes(order=index_order)
 
         # Construct the compressor object based on encoding
-        if header['encoding'] in ['gzip', 'gz']:
+        if encoding in ['gzip', 'gz']:
             compressobj = zlib.compressobj(compression_level, zlib.DEFLATED, zlib.MAX_WBITS | 16)
-        elif header['encoding'] in ['bzip2', 'bz2']:
+        elif encoding in ['bzip2', 'bz2']:
             compressobj = bz2.BZ2Compressor(compression_level)
         else:
             raise NRRDError(f'Unsupported encoding: {header["encoding"]}')
@@ -345,13 +346,14 @@ def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] 
 
             # Get the appropriate data filename based on encoding, see here for information on the standard detached
             # filename: http://teem.sourceforge.net/nrrd/format.html#encoding
-            if header['encoding'] == 'raw':
+            encoding = header['encoding'].lower()
+            if encoding == 'raw':
                 data_filename = f'{base_filename}.raw'
-            elif header['encoding'] in ['ASCII', 'ascii', 'text', 'txt']:
+            elif encoding in ['ascii', 'text', 'txt']:
                 data_filename = f'{base_filename}.txt'
-            elif header['encoding'] in ['gzip', 'gz']:
+            elif encoding in ['gzip', 'gz']:
                 data_filename = f'{base_filename}.raw.gz'
-            elif header['encoding'] in ['bzip2', 'bz2']:
+            elif encoding in ['bzip2', 'bz2']:
                 data_filename = f'{base_filename}.raw.bz2'
             else:
                 raise NRRDError(f'Invalid encoding specification while writing NRRD file: {header["encoding"]}')
