@@ -5,9 +5,23 @@ How to use
 
 Reading NRRD files
 ------------------
-There are three functions that are used to read NRRD files: :meth:`read`, :meth:`read_header`, and :meth:`read_data`. :meth:`read` is a convenience function that opens the specified filepath and calls :meth:`read_header` and :meth:`read_data` in succession to return the NRRD header and data.
+The main functions used to read NRRD files are :meth:`read`, :meth:`read_header`, :meth:`read_data`, and :meth:`read_memmap`. :meth:`read` is a convenience function that opens the specified filepath and calls :meth:`read_header` and :meth:`read_data` in succession to return the NRRD header and data.
 
 Reading NRRD files using :meth:`read` or :meth:`read_data` will return arrays indexed in Fortran-order by default, i.e array elements are accessed by `data[x, y, z]`. This differs from the C-order where array elements are accessed by `data[z, y, x]`, which is the more common order in Python and libraries (e.g. NumPy, scikit-image, PIL, OpenCV). The :obj:`index_order` parameter can be used to specify which index ordering should be used on the returned array ('C' or 'F'). The :obj:`index_order` parameter needs to be consistent with the parameter of same name in :meth:`write`.
+
+For large, uncompressed files, :meth:`read_memmap` provides an alternative that
+maps the raw data without loading it all into memory. It supports a single
+attached NRRD or detached raw file and the same index ordering as :meth:`read`.
+
+.. code-block:: python
+
+    data, header = nrrd.read_memmap("large-volume.nrrd")
+    first_slice = data[:, :, 0]
+
+The mapping is read-only, and the original file must remain unchanged while
+the mapping or any of its views is in use. Compressed and text encodings
+require :meth:`read` instead.
+
 
 The :meth:`read` and :meth:`read_header` methods accept an optional parameter :obj:`custom_field_map` for parsing custom field types not listed in :doc:`/background/fields` of the header. It is a :class:`dict` where the key is the custom field name and the value is a string identifying datatype for the custom field. See :doc:`/background/datatypes` for a list of supported datatypes.
 
