@@ -411,17 +411,30 @@ class Abstract:
             data, header = nrrd.read(output_filename, index_order=self.index_order)
             self.assertEqual(header['data file'], 'testfile_detachedDifferent.gz')
 
-        def test_write_detached_data_in_subdirectory(self):
-            header_path = os.path.join(self.temp_write_dir, 'scan.nhdr')
-            os.mkdir(os.path.join(self.temp_write_dir, 'volumes'))
-            relative_path = os.path.join('volumes', 'scan.raw.gz')
-            data_path = os.path.join(self.temp_write_dir, relative_path)
+        def _check_detached_data_path(self, header_dir, data_dir, expected_dir):
+            os.makedirs(header_dir, exist_ok=True)
+            os.makedirs(data_dir, exist_ok=True)
+            header_path = os.path.join(header_dir, 'scan.nhdr')
+            data_path = os.path.join(data_dir, 'scan.raw.gz')
 
             nrrd.write(header_path, self.data_input, detached_header=data_path, index_order=self.index_order)
 
             data, header = nrrd.read(header_path, index_order=self.index_order)
-            self.assertEqual(header['data file'], relative_path)
+            self.assertEqual(header['data file'], os.path.join(expected_dir, 'scan.raw.gz'))
             np.testing.assert_array_equal(data, self.data_input)
+
+        def test_write_detached_data_in_subdirectory(self):
+            data_dir = os.path.join(self.temp_write_dir, 'volumes')
+            self._check_detached_data_path(self.temp_write_dir, data_dir, 'volumes')
+
+        def test_write_detached_data_in_parent_directory(self):
+            header_dir = os.path.join(self.temp_write_dir, 'headers')
+            self._check_detached_data_path(header_dir, self.temp_write_dir, os.pardir)
+
+        def test_write_detached_data_in_sibling_directory(self):
+            header_dir = os.path.join(self.temp_write_dir, 'headers')
+            data_dir = os.path.join(self.temp_write_dir, 'volumes')
+            self._check_detached_data_path(header_dir, data_dir, os.path.join(os.pardir, 'volumes'))
 
         def test_write_check_remove_datafile(self):
             output_filename = os.path.join(self.temp_write_dir, 'testfile.nrrd')
