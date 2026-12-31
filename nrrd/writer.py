@@ -271,7 +271,7 @@ def write(file: Union[str, 'os.PathLike[str]', IO], data: npt.NDArray, header: O
     :obj:`header` is an optional parameter containing the fields and values to be added to the NRRD header.
 
     .. note::
-            :obj:`detached_header` is ignored if :obj:`file` is io.BytesIO and not a str filename
+            :obj:`detached_header` is ignored if :obj:`file` is io.BytesIO and not a filename
 
     .. note::
             The following fields are automatically generated based on the :obj:`data` parameter ignoring these values
@@ -300,6 +300,7 @@ def write(file: Union[str, 'os.PathLike[str]', IO], data: npt.NDArray, header: O
     detached_header : :obj:`bool`, :class:`str` or :class:`os.PathLike`, optional
         Whether the header and data should be saved in separate files. Defaults to :obj:`False`.
         A string or path-like object specifies the data file path only when :obj:`file` ends in .nhdr.
+        A relative path is resolved against the current working directory.
     relative_data_path : :class:`bool`
         Whether the data filename in detached header is saved with a relative path or absolute path.
         This parameter is ignored if there is no detached header. Defaults to :obj:`True`

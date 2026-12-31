@@ -235,7 +235,7 @@ def read_header(file: Union[str, 'os.PathLike[str]', Iterable[AnyStr]],
     :meth:`read`, :meth:`read_data`
     """
 
-    # Prefer an existing line iterator over reopening its path, even if it implements __fspath__.
+    # If file is a filename rather than a line iterator, open it and call this function again with the file handle
     if (isinstance(file, str) and '\n' not in file) or (
             isinstance(file, os.PathLike) and not isinstance(file, Iterable)):
         with open(file, 'rb') as fh:
