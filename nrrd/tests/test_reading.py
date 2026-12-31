@@ -78,6 +78,24 @@ class Abstract:
             # Test that the data read is able to be edited
             self.assertTrue(data.flags['WRITEABLE'])
 
+        @unittest.skipUnless(os.sep == '\\', 'A data file path with backslashes can only be read on Windows')
+        def test_read_detached_relative_data_path_backslash(self):
+            self.expected_header['data file'] = '..\\BallBinary30x30x30.raw'
+
+            data, header = nrrd.read(RAW_BACKSLASH_NHDR_FILE_PATH, index_order=self.index_order)
+
+            np.testing.assert_equal(self.expected_header, header)
+            np.testing.assert_equal(data, self.expected_data)
+
+        @unittest.skipUnless(os.sep == '\\', 'A data file path with backslashes can only be read on Windows')
+        def test_read_detached_absolute_data_path_backslash(self):
+            header = nrrd.read_header(RAW_NHDR_FILE_PATH)
+            header['data file'] = os.path.abspath(RAW_DATA_FILE_PATH)
+
+            data = nrrd.read_data(header, index_order=self.index_order)
+
+            np.testing.assert_equal(data, self.expected_data)
+
         def test_read_detached_header_and_data_with_byteskip_minus1(self):
             expected_header = self.expected_header
             expected_header['data file'] = os.path.basename(RAW_DATA_FILE_PATH)
