@@ -2,7 +2,9 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+from datetime import datetime, timezone
 from typing import ClassVar
+from unittest import mock
 
 import numpy as np
 from typing_extensions import Literal
@@ -16,6 +18,14 @@ class Abstract:
         index_order: ClassVar[Literal['F', 'C']]
 
         def setUp(self):
+            # The header comment holds the time of the write at one-second resolution. Pin the writer's clock so that
+            # tests comparing the raw output of separate writes do not fail when a second ticks over between them.
+            clock = mock.Mock()
+            clock.now.return_value = datetime(2000, 1, 1, tzinfo=timezone.utc)
+            patcher = mock.patch('nrrd.writer.datetime', new=clock)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
             self.temp_write_dir = tempfile.mkdtemp('nrrdtest')
             self.data_input, _ = nrrd.read(RAW_NRRD_FILE_PATH, index_order=self.index_order)
 
@@ -456,6 +466,31 @@ class Abstract:
             # Read back the same file
             data, header = nrrd.read(output_filename, index_order=self.index_order)
             self.assertEqual(header['data file'], 'testfile_detachedDifferent.gz')
+
+        def _check_detached_data_path(self, header_dir, data_dir, expected_dir):
+            os.makedirs(header_dir, exist_ok=True)
+            os.makedirs(data_dir, exist_ok=True)
+            header_path = os.path.join(header_dir, 'scan.nhdr')
+            data_path = os.path.join(data_dir, 'scan.raw.gz')
+
+            nrrd.write(header_path, self.data_input, detached_header=data_path, index_order=self.index_order)
+
+            data, header = nrrd.read(header_path, index_order=self.index_order)
+            self.assertEqual(header['data file'], os.path.join(expected_dir, 'scan.raw.gz'))
+            np.testing.assert_array_equal(data, self.data_input)
+
+        def test_write_detached_data_in_subdirectory(self):
+            data_dir = os.path.join(self.temp_write_dir, 'volumes')
+            self._check_detached_data_path(self.temp_write_dir, data_dir, 'volumes')
+
+        def test_write_detached_data_in_parent_directory(self):
+            header_dir = os.path.join(self.temp_write_dir, 'headers')
+            self._check_detached_data_path(header_dir, self.temp_write_dir, os.pardir)
+
+        def test_write_detached_data_in_sibling_directory(self):
+            header_dir = os.path.join(self.temp_write_dir, 'headers')
+            data_dir = os.path.join(self.temp_write_dir, 'volumes')
+            self._check_detached_data_path(header_dir, data_dir, os.path.join(os.pardir, 'volumes'))
 
         def test_write_check_remove_datafile(self):
             output_filename = os.path.join(self.temp_write_dir, 'testfile.nrrd')
