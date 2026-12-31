@@ -2,6 +2,7 @@ import io
 import tempfile
 import unittest
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import ClassVar
 from unittest import mock
 
@@ -39,6 +40,27 @@ class Abstract:
             data, header = nrrd.read(output_filename, index_order=self.index_order)
             self.assertEqual(self.expected_data, data.tobytes(order=self.index_order))
             self.assertEqual(header.get('encoding'), 'gzip')  # default is gzip if not specified
+
+        def test_write_path(self):
+            for name, detached in [('single.nrrd', False), ('header.nhdr', False), ('split.nrrd', True)]:
+                with self.subTest(name=name):
+                    path = Path(self.temp_write_dir) / name
+                    nrrd.write(path, self.data_input, {'encoding': 'raw'}, detached_header=detached,
+                               index_order=self.index_order)
+                    filename = path.with_suffix('.nhdr') if detached else path
+                    data, header = nrrd.read(filename, index_order=self.index_order)
+                    np.testing.assert_array_equal(data, self.data_input)
+                    self.assertEqual('data file' in header, filename.suffix == '.nhdr')
+
+        def test_write_detached_header_path(self):
+            path = Path(self.temp_write_dir) / 'header.nhdr'
+            payload = path.with_name('custom.raw')
+            nrrd.write(path, self.data_input, {'encoding': 'raw'}, detached_header=payload,
+                       index_order=self.index_order)
+
+            self.assertFalse(path.with_suffix('.raw').exists())
+            self.assertEqual(payload.read_bytes(), self.expected_data)
+            self.assertEqual(nrrd.read_header(str(path))['data file'], payload.name)
 
         def test_write_raw(self):
             output_filename = os.path.join(self.temp_write_dir, 'testfile_raw.nrrd')

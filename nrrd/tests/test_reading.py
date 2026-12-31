@@ -2,6 +2,7 @@ import bz2
 import gzip
 import io
 import unittest
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import ClassVar
 
@@ -47,6 +48,36 @@ class Abstract:
             # value in the structure. Since some values can be Numpy arrays inside the headers, this must be used to
             # compare the two values.
             np.testing.assert_equal(self.expected_header, header)
+
+        def test_read_header_path(self):
+            np.testing.assert_equal(nrrd.read_header(Path(RAW_NRRD_FILE_PATH)), self.expected_header)
+
+        def test_read_data_path(self):
+            header = nrrd.read_header(RAW_NHDR_FILE_PATH)
+            data = nrrd.read_data(header, filename=Path(RAW_NHDR_FILE_PATH), index_order=self.index_order)
+            np.testing.assert_array_equal(data, self.expected_data)
+
+        def test_read_header_pathlike_stream(self):
+            class Stream(io.BytesIO):
+                def __fspath__(self):
+                    raise AssertionError('An open stream should not be reopened')
+
+            with Stream(Path(RAW_NRRD_FILE_PATH).read_bytes()) as stream:
+                np.testing.assert_equal(nrrd.read_header(stream), self.expected_header)
+
+        def test_read_header_pathlike_wrapper(self):
+            class Wrapper:
+                def __init__(self, stream):
+                    self.stream = stream
+
+                def __iter__(self):
+                    return iter(self.stream)
+
+                def __fspath__(self):
+                    return RAW_NRRD_FILE_PATH
+
+            with io.BytesIO(b'NRRD0005\ncontent: wrapped\n\n') as stream:
+                self.assertEqual(nrrd.read_header(Wrapper(stream)), {'content': 'wrapped'})
 
         def test_read_detached_header_only(self):
             expected_header = self.expected_header

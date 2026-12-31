@@ -204,7 +204,8 @@ def _validate_magic_line(line: str) -> int:
     return len(line)
 
 
-def read_header(file: Union[str, Iterable[AnyStr]], custom_field_map: Optional[NRRDFieldMap] = None) -> NRRDHeader:
+def read_header(file: Union[str, 'os.PathLike[str]', Iterable[AnyStr]],
+                custom_field_map: Optional[NRRDFieldMap] = None) -> NRRDHeader:
     """Read contents of header and parse values from :obj:`file`
 
     :obj:`file` can be a filename indicating where the NRRD header is located or a string iterator object. If a
@@ -218,7 +219,7 @@ def read_header(file: Union[str, Iterable[AnyStr]], custom_field_map: Optional[N
 
     Parameters
     ----------
-    file : :class:`str` or string iterator
+    file : :class:`str`, :class:`os.PathLike` or string iterator
         Filename, file object or string iterator object to read NRRD header from
     custom_field_map : :class:`dict` (:class:`str`, :class:`str`), optional
         Dictionary used for parsing custom field types where the key is the custom field name and the value is a
@@ -234,9 +235,9 @@ def read_header(file: Union[str, Iterable[AnyStr]], custom_field_map: Optional[N
     :meth:`read`, :meth:`read_data`
     """
 
-    # If the file is a filename rather than the file handle, then open the file and call this function again with the
-    # file handle. Since read function uses a filename, it is easy to think read_header is the same syntax.
-    if isinstance(file, str) and file.count('\n') == 0:
+    # If file is a filename rather than a line iterator, open it and call this function again with the file handle
+    if (isinstance(file, str) and '\n' not in file) or (
+            isinstance(file, os.PathLike) and not isinstance(file, Iterable)):
         with open(file, 'rb') as fh:
             return read_header(fh, custom_field_map)
 
@@ -306,7 +307,8 @@ def read_header(file: Union[str, Iterable[AnyStr]], custom_field_map: Optional[N
     return header
 
 
-def read_data(header: NRRDHeader, fh: Optional[IO] = None, filename: Optional[str] = None,
+def read_data(header: NRRDHeader, fh: Optional[IO] = None,
+              filename: Optional[Union[str, 'os.PathLike[str]']] = None,
               index_order: IndexOrder = 'F') -> npt.NDArray:
     """Read data from file into :class:`numpy.ndarray`
 
@@ -323,7 +325,7 @@ def read_data(header: NRRDHeader, fh: Optional[IO] = None, filename: Optional[st
         Parsed fields/values obtained from :meth:`read_header` function
     fh : file-object, optional
         File object pointing to first byte of data. Only necessary if data is attached to header.
-    filename : :class:`str`, optional
+    filename : :class:`str` or :class:`os.PathLike`, optional
         Filename of the header file. Only necessary if data is detached from the header. This is used to get the
         absolute data path.
     index_order : {'C', 'F'}, optional
@@ -494,8 +496,8 @@ def read_data(header: NRRDHeader, fh: Optional[IO] = None, filename: Optional[st
     return data
 
 
-def read(filename: str, custom_field_map: Optional[NRRDFieldMap] = None, index_order: IndexOrder = 'F') \
-        -> Tuple[npt.NDArray, NRRDHeader]:
+def read(filename: Union[str, 'os.PathLike[str]'], custom_field_map: Optional[NRRDFieldMap] = None,
+         index_order: IndexOrder = 'F') -> Tuple[npt.NDArray, NRRDHeader]:
     """Read a NRRD file and return the header and data
 
     See :ref:`background/how-to-use:reading nrrd files` for more information on reading NRRD files.
@@ -507,7 +509,7 @@ def read(filename: str, custom_field_map: Optional[NRRDFieldMap] = None, index_o
 
     Parameters
     ----------
-    filename : :class:`str`
+    filename : :class:`str` or :class:`os.PathLike`
         Filename of the NRRD file
     custom_field_map : :class:`dict` (:class:`str`, :class:`str`), optional
         Dictionary used for parsing custom field types where the key is the custom field name and the value is a
