@@ -1,7 +1,9 @@
 import io
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from typing import ClassVar
+from unittest import mock
 
 import numpy as np
 from typing_extensions import Literal
@@ -15,6 +17,14 @@ class Abstract:
         index_order: ClassVar[Literal['F', 'C']]
 
         def setUp(self):
+            # The header comment holds the time of the write at one-second resolution. Pin the writer's clock so that
+            # tests comparing the raw output of separate writes do not fail when a second ticks over between them.
+            clock = mock.Mock()
+            clock.now.return_value = datetime(2000, 1, 1, tzinfo=timezone.utc)
+            patcher = mock.patch('nrrd.writer.datetime', new=clock)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
             self.temp_write_dir = tempfile.mkdtemp('nrrdtest')
             self.data_input, _ = nrrd.read(RAW_NRRD_FILE_PATH, index_order=self.index_order)
 
