@@ -231,7 +231,8 @@ class Abstract:
             data, header = nrrd.read(output_filename, index_order=self.index_order)
             self.assertEqual(self.expected_data, data.tobytes(order=self.index_order))
             self.assertEqual(header['encoding'], 'raw')
-            self.assertEqual(header['data file'], output_data_filename)
+            # The absolute path is written with forward slashes on every operating system
+            self.assertEqual(header['data file'], output_data_filename.replace(os.sep, '/'))
 
         def test_write_detached_raw_odd_extension(self):
             output_data_filename = os.path.join(self.temp_write_dir, 'testfile_detached_raw.nrrd2')
@@ -278,7 +279,7 @@ class Abstract:
             data, header = nrrd.read(output_filename, index_order=self.index_order)
             self.assertEqual(self.expected_data, data.tobytes(order=self.index_order))
             self.assertEqual(header['encoding'], 'gz')
-            self.assertEqual(header['data file'], output_data_filename)
+            self.assertEqual(header['data file'], output_data_filename.replace(os.sep, '/'))
 
         def test_write_detached_bz2(self):
             output_filename = os.path.join(self.temp_write_dir, 'testfile_detached_raw.nhdr')
@@ -454,7 +455,7 @@ class Abstract:
             nrrd.write(header_path, self.data_input, detached_header=data_path, index_order=self.index_order)
 
             data, header = nrrd.read(header_path, index_order=self.index_order)
-            self.assertEqual(header['data file'], os.path.join(expected_dir, 'scan.raw.gz'))
+            self.assertEqual(header['data file'], f'{expected_dir}/scan.raw.gz')
             np.testing.assert_array_equal(data, self.data_input)
 
         def test_write_detached_data_in_subdirectory(self):
@@ -463,12 +464,12 @@ class Abstract:
 
         def test_write_detached_data_in_parent_directory(self):
             header_dir = os.path.join(self.temp_write_dir, 'headers')
-            self._check_detached_data_path(header_dir, self.temp_write_dir, os.pardir)
+            self._check_detached_data_path(header_dir, self.temp_write_dir, '..')
 
         def test_write_detached_data_in_sibling_directory(self):
             header_dir = os.path.join(self.temp_write_dir, 'headers')
             data_dir = os.path.join(self.temp_write_dir, 'volumes')
-            self._check_detached_data_path(header_dir, data_dir, os.path.join(os.pardir, 'volumes'))
+            self._check_detached_data_path(header_dir, data_dir, '../volumes')
 
         def test_write_check_remove_datafile(self):
             output_filename = os.path.join(self.temp_write_dir, 'testfile.nrrd')

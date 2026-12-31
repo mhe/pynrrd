@@ -303,7 +303,8 @@ def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] 
         (i.e. the file is a header)
     relative_data_path : :class:`bool`
         Whether the data filename in detached header is saved with a relative path or absolute path.
-        This parameter is ignored if there is no detached header. Defaults to :obj:`True`
+        This parameter is ignored if there is no detached header. The path is always written with forward slashes
+        regardless of the operating system. Defaults to :obj:`True`
     custom_field_map : :class:`dict` (:class:`str`, :class:`str`), optional
         Dictionary used for parsing custom field types where the key is the custom field name and the value is a
         string identifying datatype for the custom field.
@@ -357,15 +358,18 @@ def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] 
                 raise NRRDError(f'Invalid encoding specification while writing NRRD file: {header["encoding"]}')
 
         # Update the data file field in the header with the path of the detached data
+        # Normalize path to use forward slashes
         if relative_data_path:
-            header['data file'] = os.path.relpath(data_filename, os.path.dirname(os.path.abspath(file)))
+            header['data file'] = os.path.relpath(data_filename, os.path.dirname(os.path.abspath(file))) \
+                .replace(os.sep, '/')
         else:
-            header['data file'] = os.path.abspath(data_filename)
+            header['data file'] = os.path.abspath(data_filename).replace(os.sep, '/')
         detached_header = True
     elif file.endswith('.nrrd') and detached_header:
         data_filename = file
         file = f'{os.path.splitext(file)[0]}.nhdr'
-        header['data file'] = os.path.basename(data_filename) if relative_data_path else os.path.abspath(data_filename)
+        header['data file'] = os.path.basename(data_filename) if relative_data_path else \
+            os.path.abspath(data_filename).replace(os.sep, '/')
     else:
         # Write header & data as one file
         data_filename = file
