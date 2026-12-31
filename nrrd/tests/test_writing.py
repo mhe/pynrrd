@@ -38,9 +38,19 @@ class Abstract:
                     nrrd.write(path, self.data_input, {'encoding': 'raw'}, detached_header=detached,
                                index_order=self.index_order)
                     filename = path.with_suffix('.nhdr') if detached else path
-                    data, header = nrrd.read(str(filename), index_order=self.index_order)
+                    data, header = nrrd.read(filename, index_order=self.index_order)
                     np.testing.assert_array_equal(data, self.data_input)
                     self.assertEqual('data file' in header, filename.suffix == '.nhdr')
+
+        def test_write_detached_header_path(self):
+            path = Path(self.temp_write_dir) / 'header.nhdr'
+            payload = path.with_name('custom.raw')
+            nrrd.write(path, self.data_input, {'encoding': 'raw'}, detached_header=payload,
+                       index_order=self.index_order)
+
+            self.assertFalse(path.with_suffix('.raw').exists())
+            self.assertEqual(payload.read_bytes(), self.expected_data)
+            self.assertEqual(nrrd.read_header(str(path))['data file'], payload.name)
 
         def test_write_raw(self):
             output_filename = os.path.join(self.temp_write_dir, 'testfile_raw.nrrd')

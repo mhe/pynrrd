@@ -256,7 +256,7 @@ def _write_data(data: npt.NDArray, fh: IO, header: NRRDHeader, compression_level
 
 
 def write(file: Union[str, 'os.PathLike[str]', IO], data: npt.NDArray, header: Optional[NRRDHeader] = None,
-          detached_header: bool = False, relative_data_path: bool = True,
+          detached_header: Union[bool, str, 'os.PathLike[str]'] = False, relative_data_path: bool = True,
           custom_field_map: Optional[NRRDFieldMap] = None, compression_level: int = 9, index_order: IndexOrder = 'F'):
     """Write :class:`numpy.ndarray` to NRRD file
 
@@ -297,10 +297,9 @@ def write(file: Union[str, 'os.PathLike[str]', IO], data: npt.NDArray, header: O
         Data to save to the NRRD file
     header : :class:`dict` (:class:`str`, :obj:`Object`), optional
         NRRD headers
-    detached_header : :obj:`bool` or :obj:`str`, optional
-        Whether the header and data should be saved in separate files. Defaults to :obj:`False`. If a :obj:`str` is
-        given this specifies the path to the datafile. This path will ONLY be used if the given filename ends with nhdr
-        (i.e. the file is a header)
+    detached_header : :obj:`bool`, :class:`str` or :class:`os.PathLike`, optional
+        Whether the header and data should be saved in separate files. Defaults to :obj:`False`.
+        A string or path-like object specifies the data file path only when :obj:`file` ends in .nhdr.
     relative_data_path : :class:`bool`
         Whether the data filename in detached header is saved with a relative path or absolute path.
         This parameter is ignored if there is no detached header. Defaults to :obj:`True`
@@ -336,8 +335,7 @@ def write(file: Union[str, 'os.PathLike[str]', IO], data: npt.NDArray, header: O
     # If *.nrrd filename provided AND detached_header=True, separate header and data files written.
     # For all other cases, header & data written to same file.
     if file.endswith('.nhdr'):
-        if isinstance(detached_header, str):
-            # Utilize the detached_header if a string was given as the path
+        if isinstance(detached_header, (str, os.PathLike)):
             # Note: An absolute path is obtained and assumed to be relative to the current path of the running Python
             # program
             data_filename = os.path.abspath(detached_header)
