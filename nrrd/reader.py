@@ -6,6 +6,7 @@ import shlex
 import warnings
 import zlib
 from collections import OrderedDict
+from contextlib import ExitStack
 from typing import IO, Any, AnyStr, Iterable, Tuple
 
 import nrrd
@@ -307,6 +308,23 @@ def read_header(file: Union[str, 'os.PathLike[str]', Iterable[AnyStr]],
     return header
 
 
+def _validate_data_header(header: NRRDHeader, index_order: IndexOrder) -> None:
+    if index_order not in ['F', 'C']:
+        raise NRRDError('Invalid index order')
+
+    # Check that the required fields are in the header
+    for field in _NRRD_REQUIRED_FIELDS:
+        if field not in header:
+            raise NRRDError(f'Header is missing required field: {field}')
+
+    if header['dimension'] != len(header['sizes']):
+        raise NRRDError(f'Number of elements in sizes does not match dimension. Dimension: {header["dimension"]}, '
+                        f'len(sizes): {len(header["sizes"])}')
+
+    if header['dimension'] < 1 or np.any(header['sizes'] <= 0):
+        raise NRRDError('Dimension and sizes must be positive')
+
+
 def read_data(header: NRRDHeader, fh: Optional[IO] = None,
               filename: Optional[Union[str, 'os.PathLike[str]']] = None,
               index_order: IndexOrder = 'F') -> npt.NDArray:
@@ -343,20 +361,7 @@ def read_data(header: NRRDHeader, fh: Optional[IO] = None,
     :meth:`read`, :meth:`read_header`
     """
 
-    if index_order not in ['F', 'C']:
-        raise NRRDError('Invalid index order')
-
-    # Check that the required fields are in the header
-    for field in _NRRD_REQUIRED_FIELDS:
-        if field not in header:
-            raise NRRDError(f'Header is missing required field: {field}')
-
-    if header['dimension'] != len(header['sizes']):
-        raise NRRDError(f'Number of elements in sizes does not match dimension. Dimension: {header["dimension"]}, '
-                        f'len(sizes): {len(header["sizes"])}')
-
-    if header['dimension'] < 1 or np.any(header['sizes'] <= 0):
-        raise NRRDError('Dimension and sizes must be positive')
+    _validate_data_header(header, index_order)
 
     # Determine the data type from the header
     dtype = _determine_datatype(header)
@@ -534,5 +539,84 @@ def read(filename: Union[str, 'os.PathLike[str]'], custom_field_map: Optional[NR
     with open(filename, 'rb') as fh:
         header = read_header(fh, custom_field_map)
         data = read_data(header, fh, filename, index_order)
+
+    return data, header
+
+
+def read_memmap(filename: Union[str, 'os.PathLike[str]'], custom_field_map: Optional[NRRDFieldMap] = None,
+                index_order: IndexOrder = 'F') -> Tuple[np.memmap, NRRDHeader]:
+    """Read a raw NRRD file as a read-only :class:`numpy.memmap`.
+
+    Return the mapped data and parsed header, just like :func:`read`,
+    without loading the entire data array into memory. Only raw, uncompressed
+    encoding with a single attached or detached data file is supported.
+    Both index orders, byte order, line skips and byte skips are honored.
+
+    The mapping remains valid after this function returns. Keep the underlying
+    file unchanged while using it; on Windows it may remain open until all
+    views of the mapping are released.
+
+    Parameters
+    ----------
+    filename : :class:`str` or :class:`os.PathLike`
+        Filename of the NRRD file.
+    custom_field_map : dict, optional
+        Dictionary used for parsing custom field types, as in :func:`read`.
+    index_order : {'C', 'F'}, optional
+        Order of the axes, as in :func:`read`.
+
+    Returns
+    -------
+    data : :class:`numpy.memmap`
+        Read-only memory-mapped data.
+    header : dict
+        Header fields and parsed values.
+    """
+    with ExitStack() as stack:
+        fh = stack.enter_context(open(filename, 'rb'))
+        header = read_header(fh, custom_field_map)
+        _validate_data_header(header, index_order)
+        if header['encoding'].lower() != 'raw':
+            raise NRRDError('Memory mapping requires raw encoding')
+
+        dtype = _determine_datatype(header)
+        sizes = tuple(int(size) for size in header['sizes'])
+        # Use Python integers to avoid overflowing a fixed-width shape product.
+        nbytes = dtype.itemsize
+        for size in sizes:
+            nbytes *= size
+
+        data_filename = header.get('datafile', header.get('data file', None))
+        if data_filename is not None:
+            if not os.path.isabs(data_filename):
+                data_filename = os.path.join(os.path.dirname(filename), data_filename)
+            fh = stack.enter_context(open(data_filename, 'rb'))
+
+        line_skip = header.get('lineskip', header.get('line skip', 0))
+        byte_skip = header.get('byteskip', header.get('byte skip', 0))
+        if line_skip < 0:
+            raise NRRDError('Invalid lineskip, allowed values are greater than or equal to 0')
+        if byte_skip < -1:
+            raise NRRDError('Invalid byteskip, allowed values are greater than or equal to -1')
+
+        for _ in range(line_skip):
+            # Bound memory consumption even when a malformed skipped line is huge.
+            while True:
+                chunk = fh.readline(64 * 1024)
+                if not chunk:
+                    raise NRRDError('Line skip extends past the end of the file')
+                if chunk.endswith(b'\n'):
+                    break
+
+        start = fh.tell()
+        file_size = os.fstat(fh.fileno()).st_size
+        offset = file_size - nbytes if byte_skip == -1 else start + byte_skip
+        if offset < start or offset + nbytes != file_size:
+            raise NRRDError('Size of the data does not equal the product of all the dimensions')
+
+        if index_order == 'F':
+            data = np.memmap(fh, dtype=dtype, mode='r', offset=offset, shape=sizes, order='F')
+        else:
+            data = np.memmap(fh, dtype=dtype, mode='r', offset=offset, shape=sizes[::-1], order='C')
 
     return data, header
