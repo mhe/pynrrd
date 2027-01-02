@@ -255,8 +255,8 @@ def _write_data(data: npt.NDArray, fh: IO, header: NRRDHeader, compression_level
         fh.flush()
 
 
-def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] = None,
-          detached_header: bool = False, relative_data_path: bool = True,
+def write(file: Union[str, 'os.PathLike[str]', IO], data: npt.NDArray, header: Optional[NRRDHeader] = None,
+          detached_header: Union[bool, str, 'os.PathLike[str]'] = False, relative_data_path: bool = True,
           custom_field_map: Optional[NRRDFieldMap] = None, compression_level: int = 9, index_order: IndexOrder = 'F'):
     """Write :class:`numpy.ndarray` to NRRD file
 
@@ -271,7 +271,7 @@ def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] 
     :obj:`header` is an optional parameter containing the fields and values to be added to the NRRD header.
 
     .. note::
-            :obj:`detached_header` is ignored if :obj:`file` is io.BytesIO and not a str filename
+            :obj:`detached_header` is ignored if :obj:`file` is io.BytesIO and not a filename
 
     .. note::
             The following fields are automatically generated based on the :obj:`data` parameter ignoring these values
@@ -291,19 +291,20 @@ def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] 
 
     Parameters
     ----------
-    file : :class:`str` or :class:`io.IOBase`
+    file : :class:`str`, :class:`os.PathLike` or :class:`io.IOBase`
         Filename or file object of the NRRD file
     data : :class:`numpy.ndarray`
         Data to save to the NRRD file
     header : :class:`dict` (:class:`str`, :obj:`Object`), optional
         NRRD headers
-    detached_header : :obj:`bool` or :obj:`str`, optional
-        Whether the header and data should be saved in separate files. Defaults to :obj:`False`. If a :obj:`str` is
-        given this specifies the path to the datafile. This path will ONLY be used if the given filename ends with nhdr
-        (i.e. the file is a header)
+    detached_header : :obj:`bool`, :class:`str` or :class:`os.PathLike`, optional
+        Whether the header and data should be saved in separate files. Defaults to :obj:`False`.
+        A string or path-like object specifies the data file path only when :obj:`file` ends in .nhdr.
+        A relative path is resolved against the current working directory.
     relative_data_path : :class:`bool`
         Whether the data filename in detached header is saved with a relative path or absolute path.
-        This parameter is ignored if there is no detached header. Defaults to :obj:`True`
+        This parameter is ignored if there is no detached header. The path is always written with forward slashes
+        regardless of the operating system. Defaults to :obj:`True`
     custom_field_map : :class:`dict` (:class:`str`, :class:`str`), optional
         Dictionary used for parsing custom field types where the key is the custom field name and the value is a
         string identifying datatype for the custom field.
@@ -329,13 +330,14 @@ def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] 
         _write_data(data, file, header, compression_level=compression_level, index_order=index_order)
         return
 
+    file = os.fspath(file)
+
     # A bit of magic in handling options here.
     # If *.nhdr filename provided, this overrides `detached_header=False`
     # If *.nrrd filename provided AND detached_header=True, separate header and data files written.
     # For all other cases, header & data written to same file.
     if file.endswith('.nhdr'):
-        if isinstance(detached_header, str):
-            # Utilize the detached_header if a string was given as the path
+        if isinstance(detached_header, (str, os.PathLike)):
             # Note: An absolute path is obtained and assumed to be relative to the current path of the running Python
             # program
             data_filename = os.path.abspath(detached_header)
@@ -357,14 +359,18 @@ def write(file: Union[str, IO], data: npt.NDArray, header: Optional[NRRDHeader] 
                 raise NRRDError(f'Invalid encoding specification while writing NRRD file: {header["encoding"]}')
 
         # Update the data file field in the header with the path of the detached data
-        # TODO This will cause problems when the user specifies a relative data path and gives a custom path OUTSIDE
-        #  of the current directory.
-        header['data file'] = os.path.basename(data_filename) if relative_data_path else os.path.abspath(data_filename)
+        # Normalize path to use forward slashes
+        if relative_data_path:
+            header['data file'] = os.path.relpath(data_filename, os.path.dirname(os.path.abspath(file))) \
+                .replace(os.sep, '/')
+        else:
+            header['data file'] = os.path.abspath(data_filename).replace(os.sep, '/')
         detached_header = True
     elif file.endswith('.nrrd') and detached_header:
         data_filename = file
         file = f'{os.path.splitext(file)[0]}.nhdr'
-        header['data file'] = os.path.basename(data_filename) if relative_data_path else os.path.abspath(data_filename)
+        header['data file'] = os.path.basename(data_filename) if relative_data_path else \
+            os.path.abspath(data_filename).replace(os.sep, '/')
     else:
         # Write header & data as one file
         data_filename = file

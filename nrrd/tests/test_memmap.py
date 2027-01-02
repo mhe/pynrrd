@@ -15,9 +15,9 @@ class TestReadMemmap(unittest.TestCase):
             with self.subTest(suffix=suffix, index_order=index_order, dtype=dtype), TemporaryDirectory() as directory:
                 filename = Path(directory) / ('image' + suffix)
                 original = np.arange(24, dtype=dtype).reshape((2, 3, 4))
-                nrrd.write(str(filename), original, header={'encoding': 'raw'}, index_order=index_order)
-                expected, expected_header = nrrd.read(str(filename), index_order=index_order)
-                data, header = nrrd.read_memmap(str(filename), index_order=index_order)
+                nrrd.write(filename, original, header={'encoding': 'raw'}, index_order=index_order)
+                expected, expected_header = nrrd.read(filename, index_order=index_order)
+                data, header = nrrd.read_memmap(filename, index_order=index_order)
 
                 self.assertIsInstance(data, np.memmap)
                 self.assertFalse(data.flags.writeable)
